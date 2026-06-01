@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF 表格提取工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: #fff;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 48px;
+            width: 520px;
+            max-width: 90vw;
+        }
+        h1 {
+            color: #333;
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+        .subtitle {
+            color: #888;
+            font-size: 14px;
+            margin-bottom: 32px;
+        }
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+        .upload-area input {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+        .upload-text {
+            color: #666;
+            font-size: 16px;
+        }
+        .file-name {
+            margin-top: 16px;
+            color: #667eea;
+            font-weight: 600;
+            word-break: break-all;
+        }
+        .btn {
+            display: block;
+            width: 100%;
+            margin-top: 24px;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.3s;
+        }
+        .btn:hover { opacity: 0.9; }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .progress {
+            margin-top: 16px;
+            display: none;
+        }
+        .progress-bar {
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            width: 0%;
+            transition: width 0.3s;
+            border-radius: 3px;
+        }
+        .progress-text {
+            text-align: center;
+            color: #888;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+        .error {
+            margin-top: 16px;
+            color: #e74c3c;
+            font-size: 14px;
+            display: none;
+            padding: 12px;
+            background: #ffeaea;
+            border-radius: 8px;
+        }
+        .tech-stack {
+            margin-top: 32px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+            color: #aaa;
+            font-size: 12px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>PDF 表格提取工具</h1>
+    <p class="subtitle">上传 PDF 文件，自动检测并提取所有表格，合并生成新 PDF</p>
+
+    <div class="upload-area" id="uploadArea">
+        <div class="upload-icon">📄</div>
+        <div class="upload-text">点击或拖拽上传 PDF 文件</div>
+        <input type="file" id="fileInput" accept=".pdf,application/pdf">
+        <div class="file-name" id="fileName"></div>
+    </div>
+
+    <button class="btn" id="submitBtn" disabled onclick="submitFile()">提取表格</button>
+
+    <div class="progress" id="progress">
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-text" id="progressText">正在处理...</div>
+    </div>
+
+    <div class="error" id="error"></div>
+
+    <div class="tech-stack">
+        Apache PDFBox + Tabula-java | Spring Boot
+    </div>
+</div>
+
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const uploadArea = document.getElementById('uploadArea');
+    const fileName = document.getElementById('fileName');
+    const submitBtn = document.getElementById('submitBtn');
+    const progress = document.getElementById('progress');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const errorDiv = document.getElementById('error');
+
+    let selectedFile = null;
+
+    fileInput.addEventListener('change', (e) => {
+        selectedFile = e.target.files[0];
+        if (selectedFile) {
+            fileName.textContent = selectedFile.name;
+            submitBtn.disabled = false;
+        }
+    });
+
+    uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadArea.classList.add('dragover');
+    });
+
+    uploadArea.addEventListener('dragleave', () => {
+        uploadArea.classList.remove('dragover');
+    });
+
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+        const file = e.dataTransfer.files[0];
+        if (file && file.type === 'application/pdf') {
+            selectedFile = file;
+            fileName.textContent = file.name;
+            submitBtn.disabled = false;
+        }
+    });
+
+    function submitFile() {
+        if (!selectedFile) return;
+
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+
+        submitBtn.disabled = true;
+        progress.style.display = 'block';
+        errorDiv.style.display = 'none';
+        progressFill.style.width = '30%';
+        progressText.textContent = '正在上传并提取表格...';
+
+        // 根据当前页面地址动态构造 API 地址，避免代理/转发导致的路径问题
+        const apiUrl = window.location.origin + '/api/pdf/extract-tables';
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', apiUrl, true);
+
+        xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+                const pct = Math.round((e.loaded / e.total) * 50);
+                progressFill.style.width = pct + '%';
+            }
+        };
+
+        xhr.onreadystatechange = () => {
+            if (xhr.readyState === 4) {
+                if (xhr.status === 200) {
+                    progressFill.style.width = '100%';
+                    progressText.textContent = '提取完成，正在下载...';
+
+                    const blob = new Blob([xhr.response], { type: 'application/pdf' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = selectedFile.name.replace('.pdf', '') + '_tables.pdf';
+                    a.click();
+                    URL.revokeObjectURL(url);
+
+                    setTimeout(() => {
+                        progress.style.display = 'none';
+                        submitBtn.disabled = false;
+                    }, 1500);
+                } else {
+                    progress.style.display = 'none';
+                    submitBtn.disabled = false;
+                    let msg = '处理失败 (HTTP ' + xhr.status + ')';
+                    try {
+                        msg = xhr.responseText || msg;
+                    } catch (e) {}
+                    errorDiv.textContent = msg;
+                    errorDiv.style.display = 'block';
+                }
+            }
+        };
+
+        xhr.responseType = 'arraybuffer';
+        xhr.send(formData);
+    }
+</script>
+</body>
+</html>
